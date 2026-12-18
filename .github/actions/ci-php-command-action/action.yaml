@@ -80,13 +80,27 @@ runs:
       run: mkdir -p ${{ inputs.cache }}
 
     - if: ${{ inputs.command != '' }}
+      name: Build PHP ${{ inputs.php-version }} Image
+      shell: bash
+      run: |
+        docker build --tag "ci-php:${{ inputs.php-version }}" - <<'EOF'
+        FROM php:${{ inputs.php-version }}-cli-alpine
+        # The php:8.6 images don't include mbstring, which PHPUnit requires
+        RUN if ! php -m | grep -qix mbstring; then \
+              apk add --no-cache oniguruma \
+              && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS oniguruma-dev \
+              && docker-php-ext-install mbstring \
+              && apk del .build-deps; \
+            fi
+        EOF
+
+    - if: ${{ inputs.command != '' }}
       name: Run ${{ inputs.display }}
       shell: bash
       run: |
         docker run --rm \
         --user="$(id -u):$(id -g)" \
-        --pull=missing \
         --volume ${{ github.workspace }}:/app \
         --workdir /app \
-          php:${{ inputs.php-version }}-cli-alpine \
+          "ci-php:${{ inputs.php-version }}" \
           ${{ inputs.command }}
